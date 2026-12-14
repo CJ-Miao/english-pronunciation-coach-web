@@ -1439,7 +1439,7 @@ function updateApiBanner() {
   if (missing) {
     $('#api-banner-text').textContent = ai.base
       ? '连不上 AI 服务：地址可能失效了，点「去配置」检查'
-      : '还差一步：设置 → AI 点评 → 填 DashScope Key，就能直接朗读和打分（不需要服务器）';
+      : '还差一步：设置 → AI 点评 → 填通义千问 API Key，就能直接朗读和打分（不需要服务器）';
   }
 }
 
@@ -1601,10 +1601,10 @@ function updateEngineBadge() {
   const status = $('#ai-status');
   if (status) {
     status.textContent = ai.direct
-      ? `浏览器直连千问，可选 ${ai.voices.length} 个英文音色（需要设置里的 DashScope Key）。`
+      ? `浏览器直连千问，可选 ${ai.voices.length} 个英文音色（需要设置里的千问 API Key）。`
       : ai.available
         ? `已连接本地 AI 语音服务，可选 ${ai.voices.length} 个英语音色（Edge 神经网络，和 Azure 同源）。`
-        : '未检测到 AI 语音服务。本地版双击 start.command；在线版在设置里填 DashScope Key 即可直连。';
+        : '未检测到 AI 语音服务。本地版双击 start.command；在线版在设置里填通义千问 API Key 即可直连。';
   }
 
   syncEngineRadios();

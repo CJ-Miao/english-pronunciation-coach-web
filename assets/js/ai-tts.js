@@ -77,7 +77,7 @@ export class AITTS {
     if (hit) return hit;
 
     if (this.direct) {
-      if (!this.dashscopeKey) throw new Error('还没填 DashScope API Key（设置 → AI 点评）');
+      if (!this.dashscopeKey) throw new Error('还没填通义千问 API Key（设置 → AI 点评）');
       const url = await directTTS({ text, voice, key: this.dashscopeKey });
       this.cache.set(key, url);
       if (this.cache.size > MAX_CACHE) {
