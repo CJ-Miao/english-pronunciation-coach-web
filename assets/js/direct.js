@@ -48,7 +48,8 @@ export async function directTTS({ text, voice, key }) {
   const url = data && data.output && data.output.audio && data.output.audio.url;
   if (!url) throw new Error('朗读服务没有返回音频');
 
-  const audio = await fetch(url);
+  // 千问返回的是 http:// 的 OSS 地址，https 页面里会被拦截，统一升级成 https
+  const audio = await fetch(String(url).replace(/^http:/i, 'https:'));
   if (!audio.ok) throw new Error(`下载音频失败（${audio.status}）`);
   const blob = await audio.blob();
   return URL.createObjectURL(blob);
