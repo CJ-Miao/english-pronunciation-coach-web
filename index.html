@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>发音练习台 · Pronunciation Coach</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f5dff'/%3E%3Cpath d='M32 15a7 7 0 0 1 7 7v10a7 7 0 0 1-14 0V22a7 7 0 0 1 7-7Z' fill='white'/%3E%3Cpath d='M20 30v2a12 12 0 0 0 24 0v-2' stroke='white' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M32 44v6' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<div id="file-warning" class="file-warning" hidden>
+  <div>
+    <h2>请用本地服务器打开</h2>
+    <p>浏览器不允许 <code>file://</code> 页面使用麦克风与模块脚本。请双击文件夹里的 <b>start.command</b>，或在终端执行：</p>
+    <pre>cd "英文发音练习" &amp;&amp; python3 -m http.server 8765</pre>
+    <p>然后访问 <a href="http://localhost:8765/">http://localhost:8765/</a></p>
+  </div>
+</div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z" fill="currentColor"/><path d="M6 11v1a6 6 0 0 0 12 0v-1M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </span>
+    <div class="brand-text">
+      <h1>发音练习台</h1>
+      <p>粘贴讲稿 · 逐句朗读 · 录音对比 · 自动打分</p>
+    </div>
+  </div>
+  <nav class="topbar-actions">
+    <button class="btn ghost small" id="btn-wordbook">生词本 <span class="badge" id="wordbook-count">0</span></button>
+    <button class="btn ghost small" id="btn-help">使用说明</button>
+    <button class="btn ghost small" id="btn-settings" aria-label="设置">⚙︎ 设置</button>
+  </nav>
+</header>
+
+<main>
+  <div class="api-banner" id="api-banner" hidden>
+    <span id="api-banner-text">在线版还没连上 AI 服务</span>
+    <button class="btn ghost small" id="btn-api-fix">去配置</button>
+  </div>
+  <!-- ============ 输入视图 ============ -->
+  <section id="view-input" class="view">
+    <div class="input-card">
+      <h2>粘贴你要讲的英文</h2>
+      <p class="muted">整段演讲稿、面试自我介绍、论文摘要都行。系统会按句切分，逐句生成标准朗读，并支持录音对比与打分。</p>
+
+      <textarea id="input-text" spellcheck="false" placeholder="Paste your script here, for example: Good morning, everyone. Thank you for having me today..."></textarea>
+
+      <div class="input-meta">
+        <span id="input-stats">0 词 · 0 句</span>
+        <span class="muted" id="input-hint"></span>
+      </div>
+
+      <div class="input-actions">
+        <button class="btn primary" id="btn-start">开始练习</button>
+        <button class="btn ghost" id="btn-sample">填入示例</button>
+        <button class="btn ghost" id="btn-clear-input">清空</button>
+      </div>
+
+      <div class="voice-quick">
+        <label class="field">
+          <span>朗读音色 <b class="engine-badge" id="engine-badge">检测中</b></span>
+          <select id="voice-select-input"></select>
+        </label>
+        <label class="field range-field">
+          <span>语速 <b id="rate-input-val">1.00×</b></span>
+          <input type="range" id="rate-input" min="0.6" max="1.3" step="0.05" value="1" />
+        </label>
+        <button class="btn ghost small" id="btn-preview-voice">试听</button>
+      </div>
+
+      <ul class="feature-list">
+        <li><b>逐句切分</b>：自动识别句号、问号、缩写（Mr. / U.S. / e.g.）</li>
+        <li><b>标准朗读</b>：可变速、可整段连播，也能导出每句音频</li>
+        <li><b>录音打分</b>：录下你的朗读，逐词标出漏读、错读，并提示语速问题</li>
+        <li><b>点词查音标</b>：点句子里任意单词，听真人发音、看音标、加生词本</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ 练习视图 ============ -->
+  <section id="view-practice" class="view practice" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <div class="sidebar-progress">
+          <div class="progress-label"><span id="done-count">0</span> / <span id="total-count">0</span> 句已练</div>
+          <div class="progress"><div id="progress-bar" style="width:0%"></div></div>
+        </div>
+        <button class="btn ghost small" id="btn-back" title="返回修改文本">✎ 改稿</button>
+      </div>
+
+      <div class="sidebar-tools">
+        <label class="check"><input type="checkbox" id="filter-unmastered" /> 只看未掌握</label>
+        <button class="btn ghost small" id="btn-play-all">▶ 连播</button>
+      </div>
+
+      <ol class="sentence-list" id="sentence-list"></ol>
+
+      <div class="sidebar-foot">
+        <button class="btn ghost small" id="btn-export-audio">⬇ 导出音频</button>
+        <button class="btn ghost small" id="btn-export-report">📄 导出报告</button>
+      </div>
+    </aside>
+
+    <div class="stage">
+      <div class="stage-head">
+        <div class="stage-meta">
+          <span id="stage-index">第 1 句</span>
+          <span class="dot">·</span>
+          <span id="stage-words">0 词</span>
+          <span class="dot">·</span>
+          <span id="stage-status" class="pill">未练习</span>
+        </div>
+        <div class="stage-head-actions">
+          <button class="btn ghost small" id="btn-mastered">标记已掌握</button>
+          <button class="btn ghost small" id="btn-merge-next">合并下句</button>
+          <button class="btn ghost small" id="btn-edit-sentence">编辑</button>
+        </div>
+      </div>
+
+      <div class="sentence-card">
+        <p class="sentence-text" id="sentence-text"></p>
+      </div>
+
+      <div class="controls">
+        <button class="btn primary" id="btn-play"><span class="ico">▶</span> 播放标准音</button>
+        <button class="btn" id="btn-slow">🐢 慢速</button>
+        <button class="btn record" id="btn-record"><span class="rec-dot"></span><span id="btn-record-label">录音</span></button>
+        <button class="btn ghost" id="btn-compare">⚖ 对比播放</button>
+        <button class="btn ghost" id="btn-ai-review" hidden>🤖 千问点评</button>
+        <button class="btn ghost ai-auto-toggle" id="btn-ai-auto" hidden>🤖 自动点评：<b id="ai-auto-state">关</b></button>
+      </div>
+
+      <div class="recorder-panel" id="recorder-panel" hidden>
+        <div class="rec-status">
+          <span id="rec-status-text">就绪</span>
+          <span id="rec-timer" class="mono">00:00.0</span>
+        </div>
+        <canvas id="waveform" class="waveform" height="96"></canvas>
+        <div class="rec-actions">
+          <button class="btn small" id="btn-play-mine" disabled>▶ 我的录音</button>
+          <button class="btn small ghost" id="btn-download-mine" disabled>⬇ 下载</button>
+          <span class="rec-hint" id="rec-hint"></span>
+        </div>
+      </div>
+
+      <section class="score-panel" id="score-panel" hidden>
+        <div class="score-main">
+          <div class="score-ring" id="score-ring" style="--pct:0">
+            <div class="score-ring-inner"><b id="score-value">--</b><small>分</small></div>
+          </div>
+          <div class="score-metrics">
+            <div class="metric"><span id="l-complete">完整度</span><b id="m-complete">--</b></div>
+            <div class="metric"><span id="l-accuracy">清晰度</span><b id="m-accuracy">--</b></div>
+            <div class="metric"><span id="l-pace">语速</span><b id="m-pace">--</b></div>
+            <div class="metric"><span id="l-time">用时</span><b id="m-time">--</b></div>
+          </div>
+        </div>
+        <div class="word-chips" id="word-chips"></div>
+        <div class="problem-list" id="problem-list" hidden></div>
+        <div class="score-foot">
+          <span class="score-source" id="score-source"></span>
+          <button class="btn ghost small" id="btn-azure-assess" hidden>音素级评分（Azure）</button>
+        </div>
+      </section>
+
+      <section class="tips-panel" id="tips-panel" hidden></section>
+
+      <div class="stage-foot">
+        <button class="btn ghost" id="btn-prev">← 上一句</button>
+        <span class="kbd-hint"><kbd>空格</kbd> 播放 · <kbd>R</kbd> 录音 · <kbd>←</kbd><kbd>→</kbd> 切换</span>
+        <button class="btn ghost" id="btn-next">下一句 →</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============ 设置 ============ -->
+<dialog id="dlg-settings" class="dlg">
+  <form method="dialog" class="dlg-body">
+    <h2>设置</h2>
+
+    <div class="dlg-section">
+      <h3>朗读引擎</h3>
+      <label class="check"><input type="radio" name="engine" id="engine-ai" value="ai" /> <span><b>AI 神经网络语音</b>：句重音、连读、弱读都由模型生成，最接近真人读稿</span></label>
+      <label class="check"><input type="radio" name="engine" id="engine-system" value="system" /> <span>系统语音：离线可用，但语调偏平、句子之间不够连贯</span></label>
+      <p class="hint" id="ai-status">正在检测本地服务…</p>
+    </div>
+
+    <div class="dlg-section">
+      <h3>音色与语速</h3>
+      <label class="field">
+        <span>音色</span>
+        <select id="settings-voice"></select>
+      </label>
+      <label class="field range-field">
+        <span>默认语速 <b id="settings-rate-val">1.00×</b></span>
+        <input type="range" id="settings-rate" min="0.6" max="1.3" step="0.05" value="1" />
+      </label>
+      <p class="hint">音色列表会跟随上面的引擎变化。用系统语音时，可以在 macOS「系统设置 → 辅助功能 → 朗读内容 → 系统声音」里下载 Premium / Enhanced 英语音色，会自然一些。</p>
+    </div>
+
+    <div class="dlg-section">
+      <h3>录音</h3>
+      <label class="check"><input type="checkbox" id="settings-noise" /> 开启麦克风降噪（环境嘈杂时勾选，安静环境可关闭以获得更真实的音色）</label>
+      <label class="check"><input type="checkbox" id="settings-asr" /> 备用：录音时同时跑浏览器语音识别（Chrome 的识别服务在 Google，国内基本连不上，留着只作离线备用）</label>
+      <p class="hint">录音文件只保存在你的电脑上，刷新页面即清空。真正打分请用下面的「AI 点评」。</p>
+    </div>
+
+    <div class="dlg-section">
+      <h3>在线版 API 地址</h3>
+      <label class="field"><span>Cloudflare Worker 地址</span><input type="text" id="api-base" placeholder="https://xxx.your-name.workers.dev" spellcheck="false" /></label>
+      <div class="row">
+        <button type="button" class="btn ghost small" id="btn-api-test">测试连接</button>
+        <span class="hint" id="api-status"></span>
+      </div>
+      <p class="hint">本地版（start.command）留空即可；在线版填 Worker 地址，改了之后会刷新页面。</p>
+    </div>
+
+    <div class="dlg-section">
+      <h3>AI 点评（千问 Omni）</h3>
+      <label class="check"><input type="checkbox" id="qwen-enabled" /> <span>录完音让千问「听」一遍，直接给发音打分和改法（国内直连，推荐）</span></label>
+      <label class="field"><span>DashScope API Key</span><input type="password" id="qwen-key" placeholder="sk-..." autocomplete="off" /></label>
+      <label class="field"><span>模型</span><input type="text" id="qwen-model" list="qwen-models" placeholder="qwen3.5-omni-plus" /></label>
+      <datalist id="qwen-models">
+        <option value="qwen3.5-omni-plus"></option>
+        <option value="qwen3.8-omni-flash"></option>
+        <option value="qwen3-omni-flash"></option>
+        <option value="qwen3.5-omni-flash"></option>
+        <option value="qwen3.5-omni-plus"></option>
+        <option value="qwen2-audio-instruct"></option>
+      </datalist>
+      <div class="row">
+        <button type="button" class="btn ghost small" id="btn-qwen-test">测试连接</button>
+        <span class="hint" id="qwen-status"></span>
+      </div>
+      <p class="hint">在阿里云百炼控制台（bailian.console.aliyun.com）创建 API Key。开启后录音结束会自动点评；浏览器自带识别在国内连不上 Google，所以这个开关才是打分的主力。</p>
+    </div>
+
+    <div class="dlg-section">
+      <h3>进阶：Azure 音素级评分（可选）</h3>
+      <label class="check"><input type="checkbox" id="azure-enabled" /> 启用 Azure 发音评估</label>
+      <label class="field"><span>Key</span><input type="password" id="azure-key" placeholder="Azure Speech 订阅密钥" autocomplete="off" /></label>
+      <label class="field"><span>区域</span><input type="text" id="azure-region" placeholder="如 eastasia" /></label>
+      <label class="field"><span>代理地址</span><input type="text" id="azure-proxy" placeholder="留空则直连；跨域失败时填 http://localhost:8787/assess" /></label>
+      <p class="hint">Azure 能给出音素级得分（哪个音发错），比免费的词级比对细。需要自行申请密钥；直连可能被浏览器跨域拦截，此时用附带的 <code>server/azure_proxy.py</code> 起一个本地代理。</p>
+    </div>
+
+    <div class="dlg-section">
+      <h3>数据</h3>
+      <div class="row">
+        <button type="button" class="btn ghost small" id="btn-clear-progress">清除练习记录</button>
+        <button type="button" class="btn ghost small danger" id="btn-clear-all">清除全部本地数据</button>
+      </div>
+    </div>
+
+    <div class="dlg-foot">
+      <button type="button" class="btn ghost" id="dlg-settings-close">关闭</button>
+      <button type="button" class="btn primary" id="btn-save-settings">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ============ 单词 ============ -->
+<dialog id="dlg-word" class="dlg dlg-word">
+  <div class="dlg-body">
+    <div class="word-head">
+      <h2 id="word-title">word</h2>
+      <span class="ipa" id="word-ipa"></span>
+    </div>
+    <div class="word-actions">
+      <button class="btn small" id="word-audio" disabled>🔊 真人发音</button>
+      <button class="btn small" id="word-tts">🗣 机器朗读</button>
+      <button class="btn small primary" id="word-save">＋ 加入生词本</button>
+      <a class="btn small ghost" id="word-youdao" href="#" target="_blank" rel="noopener" hidden>去有道看</a>
+    </div>
+    <div class="word-meanings" id="word-meanings"></div>
+    <p class="hint" id="word-status"></p>
+    <div class="dlg-foot">
+      <button class="btn ghost" id="dlg-word-close">关闭</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ============ 生词本 ============ -->
+<dialog id="dlg-wordbook" class="dlg">
+  <div class="dlg-body">
+    <h2>生词本</h2>
+    <p class="hint">点句子里的单词即可加入。建议面试前一周每天过一遍。</p>
+    <ul class="wordbook-list" id="wordbook-list"></ul>
+    <div class="dlg-foot">
+      <button class="btn ghost small" id="btn-export-wordbook">导出 Markdown</button>
+      <button class="btn ghost small" id="btn-clear-wordbook">清空</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="dlg-wordbook-close">关闭</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ============ 导出音频 ============ -->
+<dialog id="dlg-export" class="dlg">
+  <div class="dlg-body">
+    <h2>把整段朗读导出成音频</h2>
+    <p id="export-intro">浏览器只能播放语音、不能直接保存，所以这里用「录制标签页声音」的方式：把整段连读一遍录下来，再按句切好、打包成 zip。</p>
+    <ol class="steps" id="export-capture-help">
+      <li>点下面的按钮，在弹出的窗口里选择<b>「此标签页」</b>，并<b>勾选「分享标签页音频」</b>。</li>
+      <li>页面会自动连读并录音，请不要切换标签页、不要静音。</li>
+      <li>结束后会自动下载 zip，里面是 <code>01.wav</code>、<code>02.wav</code> … 和一份句子对照表。</li>
+    </ol>
+    <p class="hint" id="export-hint">导出的是 WAV，体积约每分钟 5 MB。这个功能依赖 Chrome / Edge，且必须勾选分享音频。</p>
+    <div class="export-progress" id="export-progress" hidden>
+      <div class="progress"><div id="export-bar" style="width:0%"></div></div>
+      <p class="mono" id="export-status">准备中…</p>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn ghost" id="dlg-export-close">关闭</button>
+      <button class="btn primary" id="btn-export-start">开始导出</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ============ 编辑句子 ============ -->
+<dialog id="dlg-edit" class="dlg">
+  <div class="dlg-body">
+    <h2>编辑这一句</h2>
+    <p class="hint">切分不对时可以在这里改。修改后该句的分数记录会重置。</p>
+    <textarea id="edit-text" class="edit-area" spellcheck="false"></textarea>
+    <div class="dlg-foot">
+      <button class="btn ghost small danger" id="btn-edit-delete">删除本句</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="dlg-edit-close">取消</button>
+      <button class="btn primary" id="btn-edit-save">保存</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ============ 说明 ============ -->
+<dialog id="dlg-help" class="dlg dlg-help">
+  <div class="dlg-body">
+    <h2>怎么练最有效</h2>
+
+    <h3>三步循环</h3>
+    <ol class="steps">
+      <li><b>听</b>：点「播放标准音」听 1–2 遍，注意重音和停顿；再点「慢速」听一遍。默认的 AI 神经网络语音（Ava / Andrew / Emma 等）重音、连读、弱读都是模型生成的，比系统语音自然得多。</li>
+      <li><b>录</b>：点「录音」，完整念完这一句，再点「停止」。</li>
+      <li><b>对</b>：看下面的逐词标记——红色是念错或念糊的词，黄色是漏掉的词，点一下就能听真人发音；然后点「对比播放」，先听标准再听自己。</li>
+    </ol>
+
+    <h3>分数是怎么来的</h3>
+    <p>主力是<b>千问 Omni 听音点评</b>：录音直接发给模型，模型「听」一遍，给出总分、准确 / 流利 / 语调三项，以及它听到的原话、具体问题词和改法。它不用先把语音转成文字，所以能听出重音、连读、词尾这些文字里看不出来的东西。</p>
+    <p>没填千问 Key 时，才会退回<b>浏览器语音识别</b>的词级比对。注意：Chrome 的识别服务在 Google，国内网络连不上，所以那条路基本拿不到结果——去设置里填上千问 Key 就能打分。</p>
+    <p class="warn-note">AI 点评是「听感判断」，同一句多评几次分数会小幅波动，这是正常的。把它当教练的意见，不要当考试分数。最终判断还是用「对比播放」自己听。</p>
+
+    <h3>针对「说得不地道」的四个自查点</h3>
+    <ul class="feature-list">
+      <li><b>重读实词</b>：名词、动词、形容词、副词读重；a / the / of / to / and / for 这些功能词要弱读、快读。</li>
+      <li><b>句子重音</b>：一句话通常只有一个最主要的重音，落在你想强调的信息上。</li>
+      <li><b>连读与停顿</b>：介词短语、从句前停一下；不要一个词一个词蹦。</li>
+      <li><b>词尾</b>：-s、-ed、-t、-d 有没有发出来，这是中国学生最常被扣分的地方。</li>
+    </ul>
+
+    <h3>快捷键</h3>
+    <p><kbd>空格</kbd> 播放 / 停止　<kbd>R</kbd> 开始 / 结束录音　<kbd>←</kbd> <kbd>→</kbd> 上一句 / 下一句　<kbd>Esc</kbd> 关闭弹窗</p>
+
+    <h3>浏览器与隐私</h3>
+    <p>推荐 Chrome 或 Edge（语音识别支持最完整）。Safari 能朗读、能录音，但识别不稳定。录音只保存在当前页面的内存里，不会上传；语音识别由浏览器厂商的服务完成；查词会请求 dictionaryapi.dev。</p>
+    <p>AI 语音需要 <code>start.command</code> 起的本地服务（第一次运行会自动安装，约 30 秒，需联网）。服务没起时网页会自动退回系统语音，评分、录音功能不受影响。</p>
+
+    <div class="dlg-foot">
+      <button class="btn primary" id="dlg-help-close">知道了</button>
+    </div>
+  </div>
+</dialog>
+
+<script>/* 在线版构建时由 build-web.sh 写入 Worker 地址 */window.__PC_API_BASE__ = "";</script>
+<script type="module" src="assets/js/app.js"></script>
+<script>
+  if (location.protocol === 'file:') {
+    document.getElementById('file-warning').hidden = false;
+  }
+</script>
+</body>
+</html>
