@@ -80,7 +80,12 @@ async function init() {
 
   try {
     const ok = await ai.probe();
-    if (ok) await ai.loadVoices();
+    if (ok) {
+      await ai.loadVoices();
+    } else if (qwenCfg().key) {
+      // 纯静态页面（GitHub Pages）：没有本地服务，直接让浏览器调千问
+      ai.enableDirect();
+    }
   } catch (err) {
     console.warn(err);
   }
@@ -757,6 +762,7 @@ async function stopRecording() {
         reference: s.text,
         key: qwenCfg().key,
         model: qwenCfg().model,
+        direct: ai.direct,
       });
     } catch (err) {
       toast(`AI 点评失败：${err.message}`, 'error');
@@ -1050,6 +1056,7 @@ async function runAIReview() {
       reference: s.text,
       key: qwenCfg().key,
       model: qwenCfg().model,
+      direct: ai.direct,
     });
 
     let diff = null;
@@ -1108,7 +1115,7 @@ async function testQwen() {
   }
   status.textContent = '测试中…';
   try {
-    const res = await probeKey({ key, model });
+    const res = await probeKey({ key, model, direct: ai.direct });
     status.textContent = `连接正常（${res.model || model}）`;
   } catch (err) {
     status.textContent = `失败：${err.message}`;
@@ -1432,7 +1439,7 @@ function updateApiBanner() {
   if (missing) {
     $('#api-banner-text').textContent = ai.base
       ? '连不上 AI 服务：地址可能失效了，点「去配置」检查'
-      : '在线版还没接上 AI 服务（朗读和点评不可用），点「去配置」填 Worker 地址';
+      : '还差一步：设置 → AI 点评 → 填 DashScope Key，就能直接朗读和打分（不需要服务器）';
   }
 }
 
@@ -1584,7 +1591,7 @@ function updateEngineBadge() {
   const badge = $('#engine-badge');
   if (!badge) return;
   if (useAI()) {
-    badge.textContent = 'AI 语音';
+    badge.textContent = ai.direct ? 'AI 语音 · 直连' : 'AI 语音';
     badge.classList.remove('off');
   } else {
     badge.textContent = ai.available ? '系统语音' : '系统语音（未连服务）';
@@ -1593,9 +1600,11 @@ function updateEngineBadge() {
 
   const status = $('#ai-status');
   if (status) {
-    status.textContent = ai.available
-      ? `已连接本地 AI 语音服务，可选 ${ai.voices.length} 个英语音色（Edge 神经网络，和 Azure 同源）。`
-      : '未检测到本地 AI 语音服务。双击 start.command 启动后刷新页面；在这之前会用系统语音。';
+    status.textContent = ai.direct
+      ? `浏览器直连千问，可选 ${ai.voices.length} 个英文音色（需要设置里的 DashScope Key）。`
+      : ai.available
+        ? `已连接本地 AI 语音服务，可选 ${ai.voices.length} 个英语音色（Edge 神经网络，和 Azure 同源）。`
+        : '未检测到 AI 语音服务。本地版双击 start.command；在线版在设置里填 DashScope Key 即可直连。';
   }
 
   syncEngineRadios();
@@ -1694,6 +1703,14 @@ function saveSettings() {
   const nextBase = setApiBase($('#api-base').value);
   save();
   $('#dlg-settings').close();
+
+  // 首次填 Key 后立刻切到直连，不用刷新
+  if (!ai.available && qwenCfg().key) {
+    ai.enableDirect();
+    fillVoiceSelects();
+    updateEngineBadge();
+    updateApiBanner();
+  }
   updateAIReviewButtons();
   if (prevBase !== nextBase) {
     setTimeout(() => location.reload(), 150);

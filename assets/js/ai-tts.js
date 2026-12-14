@@ -6,6 +6,7 @@
  */
 
 import { apiBase } from './config.js';
+import { directTTS, QWEN_VOICES } from './direct.js';
 
 const MAX_CACHE = 160;
 
@@ -18,6 +19,7 @@ export class AITTS {
     this.audio = null;
     this._resolver = null;
     this.dashscopeKey = '';
+    this.direct = false; // true = 浏览器直连阿里云（在线版）
   }
 
   async probe() {
@@ -61,11 +63,31 @@ export class AITTS {
     return `${voice}|${Number(rate).toFixed(2)}|${text}`;
   }
 
+  /** 切到「浏览器直连」模式（在线版没有本地服务时用） */
+  enableDirect() {
+    this.direct = true;
+    this.available = true;
+    this.voices = QWEN_VOICES.map((v) => ({ ...v }));
+  }
+
   /** 合成（带缓存），返回 blob url */
   async synth(text, { voice = '', rate = 1 } = {}) {
     const key = this.cacheKey(text, voice, rate);
     const hit = this.cache.get(key);
     if (hit) return hit;
+
+    if (this.direct) {
+      if (!this.dashscopeKey) throw new Error('还没填 DashScope API Key（设置 → AI 点评）');
+      const url = await directTTS({ text, voice, key: this.dashscopeKey });
+      this.cache.set(key, url);
+      if (this.cache.size > MAX_CACHE) {
+        const oldest = this.cache.keys().next().value;
+        const oldUrl = this.cache.get(oldest);
+        if (oldUrl) URL.revokeObjectURL(oldUrl);
+        this.cache.delete(oldest);
+      }
+      return url;
+    }
 
     const controller = new AbortController();
     // 长文本合成更慢，超时按字数放宽（整段 1500 字 ≈ 90 秒）

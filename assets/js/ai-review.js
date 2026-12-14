@@ -7,6 +7,8 @@
 
 import { blobToWav16k } from './audio.js';
 import { apiUrl } from './config.js';
+import { directChat } from './direct.js';
+import { buildCoachPrompt } from './coach-prompt.js';
 
 function arrayBufferToBase64(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -93,15 +95,43 @@ async function postJson(url, body, key, timeoutMs = 120000) {
 }
 
 /**
- * @param {{blob:Blob, reference:string, key:string, model:string}} opts
+ * @param {{blob:Blob, reference:string, key:string, model:string, direct?:boolean}} opts
+ * direct=true 时不走任何服务器，浏览器直接调阿里云（在线版用）
  */
-export async function reviewPronunciation({ blob, reference, key, model }) {
+export async function reviewPronunciation({ blob, reference, key, model, direct = false }) {
   const { base64, format } = await encodeAudio(blob);
+
+  if (direct) {
+    const content = await directChat({
+      key,
+      model,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'input_audio', input_audio: { data: `data:;base64,${base64}`, format } },
+            { type: 'text', text: buildCoachPrompt(reference) },
+          ],
+        },
+      ],
+    });
+    return parseReview(content);
+  }
+
   const data = await postJson(apiUrl('/api/ai/review'), { reference, audio: base64, format, model }, key);
   return parseReview(data.content);
 }
 
-export async function probeKey({ key, model }) {
+export async function probeKey({ key, model, direct = false }) {
+  if (direct) {
+    const content = await directChat({
+      key,
+      model,
+      maxTokens: 16,
+      messages: [{ role: 'user', content: '只回复两个字：正常' }],
+    });
+    return { ok: true, model, reply: (content || '').trim() };
+  }
   const data = await postJson(apiUrl('/api/ai/probe'), { model }, key, 45000);
   return data;
 }
