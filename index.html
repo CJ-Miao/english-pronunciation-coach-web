@@ -369,7 +369,7 @@
 
     <h3>浏览器与隐私</h3>
     <p>推荐 Chrome 或 Edge（语音识别支持最完整）。Safari 能朗读、能录音，但识别不稳定。录音只保存在当前页面的内存里，不会上传；语音识别由浏览器厂商的服务完成；查词会请求 dictionaryapi.dev。</p>
-    <p>AI 语音需要 <code>start.command</code> 起的本地服务（第一次运行会自动安装，约 30 秒，需联网）。服务没起时网页会自动退回系统语音，评分、录音功能不受影响。</p>
+    <p>AI 语音有两条路：<b>本地版</b>用 <code>start.command</code> 起的服务（Edge 音色，47 个，最像真人）；<b>在线版</b>在设置里填自己的 DashScope Key 就能让浏览器直连千问（5 个英文音色，不需要服务器）。都没配的时候会自动退回系统语音，录音、对比、查词不受影响。</p>
 
     <div class="dlg-foot">
       <button class="btn primary" id="dlg-help-close">知道了</button>
@@ -377,7 +377,7 @@
   </div>
 </dialog>
 
-<script>/* 在线版构建时由 build-web.sh 写入 Worker 地址 */window.__PC_API_BASE__ = "";</script>
+<script>/* 自建后端地址，一般留空：留空时在线版浏览器直连千问 */window.__PC_API_BASE__ = "";</script>
 <script type="module" src="assets/js/app.js"></script>
 <script>
   if (location.protocol === 'file:') {
