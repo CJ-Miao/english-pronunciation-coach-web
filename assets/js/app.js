@@ -1684,8 +1684,12 @@ function syncSettingsUI() {
 }
 
 function saveSettings() {
+  const engineAi = $('#engine-ai');
   const checked = document.querySelector('input[name="engine"]:checked');
-  state.settings.engine = checked ? checked.value : state.settings.engine;
+  // AI 音色不可用时单选框会被强制成「系统语音」，这种情况下不要把用户的偏好改掉
+  if (checked && !(checked.value === 'ai' && engineAi && engineAi.disabled)) {
+    state.settings.engine = checked.value;
+  }
   state.settings.qwen = {
     enabled: $('#qwen-enabled').checked,
     key: $('#qwen-key').value.trim(),
@@ -1707,6 +1711,10 @@ function saveSettings() {
   // 首次填 Key 后立刻切到直连，不用刷新
   if (!ai.available && qwenCfg().key) {
     ai.enableDirect();
+    if (state.settings.engine === 'system' && !state.settings.aiVoice) {
+      state.settings.engine = 'ai';
+      save();
+    }
     fillVoiceSelects();
     updateEngineBadge();
     updateApiBanner();
